@@ -143,7 +143,28 @@ const Preloader = /** @constructor */ function () { // eslint-disable-line no-un
 			loaded: 0,
 			done: false,
 		};
-		return fetch(file).then(function (response) {
+		// GitHub Pages serves the large game pack as three ordered pieces.
+        async function fetchGamePack() {
+            const parts = await Promise.all([0, 1, 2].map(async i => {
+                const response = await fetch('pack.' + i);
+                if (!response.ok) throw new Error('Failed to download pack.' + i);
+                return response;
+            }));
+            return new Response(new ReadableStream({
+                async start(controller) {
+                    for (const part of parts) {
+                        const reader = part.body.getReader();
+                        while (true) {
+                            const {done, value} = await reader.read();
+                            if (done) break;
+                            controller.enqueue(value);
+                        }
+                    }
+                    controller.close();
+                }
+            }), {headers: {'Content-Length': String(fileSize)}});
+        }
+        return (file === 'Lizard Space Program.pck' ? fetchGamePack() : fetch(file)).then(function (response) {
 			if (!response.ok) {
 				return Promise.reject(new Error(`Failed loading file '${file}'`));
 			}
